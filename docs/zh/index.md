@@ -33,4 +33,12 @@ RV32 标量核负责任务调度。规划中的数据路径从 AXI4 经 DMA 搬�
 
 先将已量化 TFLite 或 JAX 模型导入 IREE / MLIR，编译为固件。使用 MPACT 核对功能，再用 RTL 统计周期。首批评估聚焦 [MobileNetV1 INT8](product/coreintnpu_evaluation.md#eval-models) 和 [BF16 激活](product/coreintnpu_evaluation.md#eval-activation)。
 
+<a id="home-progress" name="home-progress"></a>
+
+## 研发进度
+
+[里程碑](https://github.com/CoreIntuition/CoreIntNPUDocs/milestones) · [M1 单核评估与验证](https://github.com/CoreIntuition/CoreIntNPUDocs/issues/1) · [M2 多核需求调研](https://github.com/CoreIntuition/CoreIntNPUDocs/issues/2)
+
+各仓库的子任务和验证依据汇总在对应的跟踪任务中。
+
 [硬件](https://github.com/CoreIntuition/CoreIntNPU) · [编译器](https://github.com/CoreIntuition/CoreIntNPU-Compiler) · [模拟器](https://github.com/CoreIntuition/CoreIntNPU-MPACT)

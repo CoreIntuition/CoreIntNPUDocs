@@ -33,4 +33,12 @@ The RV32 scalar core schedules work. The proposed data path uses DMA to move dat
 
 Import a quantized TFLite or JAX model into IREE / MLIR and compile the firmware. Check functional results with MPACT and measure cycles in RTL. Initial evaluation focuses on [MobileNetV1 INT8](product/coreintnpu_evaluation.md#eval-models) and [BF16 activations](product/coreintnpu_evaluation.md#eval-activation).
 
+<a id="home-progress" name="home-progress"></a>
+
+## Development progress
+
+[Milestones](https://github.com/CoreIntuition/CoreIntNPUDocs/milestones) · [M1 Single-core verification](https://github.com/CoreIntuition/CoreIntNPUDocs/issues/1) · [M2 Multi-core requirements](https://github.com/CoreIntuition/CoreIntNPUDocs/issues/2)
+
+Each tracking issue links to the engineering tasks and verification evidence across repositories.
+
 [Hardware](https://github.com/CoreIntuition/CoreIntNPU) · [Compiler](https://github.com/CoreIntuition/CoreIntNPU-Compiler) · [Simulator](https://github.com/CoreIntuition/CoreIntNPU-MPACT)

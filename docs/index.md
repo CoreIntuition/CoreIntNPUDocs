@@ -24,4 +24,6 @@ v0.1 · Design review / 设计评估
 
 ![CoreInt-Lite design target / 单核目标架构，展示 RV32、RVV、Zvt 与存储和 DMA 数据通路](assets/coreint-lite.svg)
 
+[里程碑 · Milestones](https://github.com/CoreIntuition/CoreIntNPUDocs/milestones) · [M1 单核验证 · Single core](https://github.com/CoreIntuition/CoreIntNPUDocs/issues/1) · [M2 多核调研 · Multi-core study](https://github.com/CoreIntuition/CoreIntNPUDocs/issues/2)
+
 [Hardware](https://github.com/CoreIntuition/CoreIntNPU) · [Compiler](https://github.com/CoreIntuition/CoreIntNPU-Compiler) · [Simulator](https://github.com/CoreIntuition/CoreIntNPU-MPACT)

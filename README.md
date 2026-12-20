@@ -11,6 +11,8 @@ CoreInt-Lite 面向边缘推理。v0.1 记录 64 PE 公开 RTL 基线、12 nm �
 | [产品规格](docs/zh/product/coreintnpu_product.md) | [Product specification](docs/en/product/coreintnpu_product.md) |
 | [评估与复现](docs/zh/product/coreintnpu_evaluation.md) | [Evaluation and reproduction](docs/en/product/coreintnpu_evaluation.md) |
 
+[里程碑 · Milestones](https://github.com/CoreIntuition/CoreIntNPUDocs/milestones) · [M1 单核验证 · Single core](https://github.com/CoreIntuition/CoreIntNPUDocs/issues/1) · [M2 多核调研 · Multi-core study](https://github.com/CoreIntuition/CoreIntNPUDocs/issues/2)
+
 [Hardware](https://github.com/CoreIntuition/CoreIntNPU) · [Compiler](https://github.com/CoreIntuition/CoreIntNPU-Compiler) · [Simulator](https://github.com/CoreIntuition/CoreIntNPU-MPACT)
 
 ## 本地检查
