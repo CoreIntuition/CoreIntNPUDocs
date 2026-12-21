@@ -22,9 +22,11 @@ CoreInt-Lite 面向边缘推理。v0.1 记录 64 PE 公开 RTL 基线、12 nm �
 ```bash
 python3.12 -m venv .venv
 . .venv/bin/activate
+python check_public.py --source
 python -m pip install -r requirements.lock
 zensical build --clean --strict
 python prepare_site.py
+python check_public.py
 node check_search.cjs
 ```
 
@@ -33,6 +35,14 @@ node check_search.cjs
 3. `check_search.cjs` 调用构建产物中的搜索工作线程，要求“峰值算力”“激活”和对应英文查询在前五项中命中指定章节。升级 Zensical 时需复核工作线程消息格式和浏览器搜索表现。
 
 `zensical serve` 可预览源稿。检查最终效果时请把处理后的 `site/` 挂载到 `/CoreIntNPUDocs/` 子路径，核对移动端、键盘操作、外链和搜索跳转。
+
+## 公开范围检查
+
+`public-files.json` 按相对路径和 SHA-256 列出经复核的输入与 Pages 产物。构建前核对输入，构建后核对全部文件，包括 HTML 中的分享摘要、搜索索引、站点地图、静态资源及附件。新增、缺失、内容不符或符号链接都会阻断上传。
+
+公开仓库的任意分支、PR 和 CI 日志都可能对外可见。先在本地审阅源文件、渲染结果和附件。确认拟发布内容后，在本地运行 `python check_public.py --candidate`，将候选清单输出到仓库外，逐项核对与现有清单的差异。复核通过后再替换清单，并重新执行完整检查。CI 只校验已提交的清单。
+
+提交前加跑 `python check_public.py --staged`，确认暂存区、工作区与发布清单一致。检查范围是本次快照，推送前仍需核对待推送的全部提交。
 
 ## 内容维护
 
