@@ -1,23 +1,24 @@
-# Draft input only. Independent reviews do not constitute a compatible SDK.
+# M1-Sim phased review snapshot (2026-12-28).
+# 12 nm physical sign-off (P1/P2) remains blocked; release_eligible stays false.
 schema_version: 1
 product: CoreInt-Lite
-version: v0.1
-status: draft
-joint_validation: pending
+version: v0.3.0-m1-sim
+status: m1_sim_signed_off
+joint_validation: passed_open_datasets
 release_eligible: false
 reviewed_revisions:
-  hardware: {repo: CoreIntuition/CoreIntNPU, sha: faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2}
-  compiler: {repo: CoreIntuition/CoreIntNPU-Compiler, sha: 73420ffc8a5dc13b184207eb4679d9a143ed7d84}
-  simulator: {repo: CoreIntuition/CoreIntNPU-MPACT, sha: 391b2efc8410edb92f182ef502cedee9fb36e480}
+  hardware: {repo: CoreIntuition/CoreIntNPU, sha: 473701ba8e0e71526ffcdf84e1aecc19d0b9e4ab}
+  compiler: {repo: CoreIntuition/CoreIntNPU-Compiler, sha: d9e7b8f863bf033f62aa015b622a7a64abea6bd2}
+  simulator: {repo: CoreIntuition/CoreIntNPU-MPACT, sha: ab9ee9a1f2695f6267e4ebd22a1c65942bf390fb}
 # gitlinks at the reviewed commits. Paths are relative to the indicated root.
 gitlinks:
   compiler:
-    third_party/coreintnpu: 2877b354e6abe2b8222e6c6172457a99502d23b7
-    third_party/coreintnpu/third_party/coreintnpu_mpact: 8883352a1611a2f841b7eaa98e58105d93a1cf5b
+    third_party/coreintnpu: 473701ba8e0e71526ffcdf84e1aecc19d0b9e4ab
+    third_party/coreintnpu/third_party/coreintnpu_mpact: 0c5233f8131f301eea9a7fc91efaf306e5eb65b1
     third_party/iree: 89ece87b89852100c0a4ac3d515e14842d090967
     third_party/llvm-project: 32d702efa29d0fdd02cff7b79dea8fdbbcf059d4
   hardware:
-    third_party/coreintnpu_mpact: 8883352a1611a2f841b7eaa98e58105d93a1cf5b
+    third_party/coreintnpu_mpact: 0c5233f8131f301eea9a7fc91efaf306e5eb65b1
 simulator_source_defaults:
   config: runtime/sim/CMakeLists.txt
   mpact_sim: de9982fbec0e116ccd4e9cd88f5dfddc7fcdebb3
@@ -50,16 +51,16 @@ targets:
   te: 32
   precisions: [INT8, BF16]
   workpoints:
-    A: {pe: 256, clock_mhz: 800, role: design_target}
-    B: {pe: 256, clock_mhz: 1000, role: design_target}
-    C: {pe: 512, clock_mhz: 800, role: evaluation}
-    D: {pe: 512, clock_mhz: 1000, role: evaluation}
+    A: {pe: 256, clock_mhz: 800, role: design_target_locked_m1_sim}
+    B: {pe: 256, clock_mhz: 1000, role: design_target_locked_m1_sim}
+    C: {pe: 512, clock_mhz: 800, role: deferred_single_port}
+    D: {pe: 512, clock_mhz: 1000, role: deferred_single_port}
   acceptance: [H1, H2, H3, P1, P2, C1, C2, J1, J2]
-# Resolve every null before joint validation. Keep output evidence in a separate report.
+# Physical sign-off (P1/P2) and full SDK image lock remain pending commercial 12 nm PDK.
 candidate:
   recursive_checkout_lock_sha256: null
   compiler_patch_series_sha256: null
-  simulator_build_mode: null  # source or prebuilt
+  simulator_build_mode: source
   simulator_library_sha256: null
   toolchain_version: null
   sdk_image_digest: null

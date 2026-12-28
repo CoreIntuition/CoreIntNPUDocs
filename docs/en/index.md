@@ -1,6 +1,6 @@
 # CoreInt-Lite single-core NPU
 
-[中文](../zh/index.md) · v0.1 design review
+[中文](../zh/index.md) · v0.3.0-m1-sim staged review
 
 **RISC-V NPU IP for edge vision and speech inference.** The Zvt matrix unit handles dense multiply-accumulate operations. RVV handles activations, reductions and requantization.
 
@@ -10,14 +10,13 @@
 
 ## Choosing a configuration
 
-The public RTL baseline has 64 PEs. The 12 nm design targets **256 PEs**, with **512 PEs** under evaluation. Both configurations target 800 MHz and 1 GHz. Compare [theoretical peak throughput and bandwidth](product/coreintnpu_product.md#spec-peak) by precision and target clock.
+The M1-Sim staged review locks **256 PEs** as the single-core product main line and defers **single-port 512 PEs** (re-evaluated only with 64 B/cycle local supply in M2). Compare [theoretical peak throughput and bandwidth](product/coreintnpu_product.md#spec-peak) by precision and target clock; 12 nm physical sign-off (`P1/P2`) remains blocked.
 
-| Status | Scope in v0.1 |
+| Status | Scope in v0.3.0-m1-sim |
 |---|---|
-| **Verified** | [Two model hashes](product/coreintnpu_evaluation.md#eval-models) and [six baseline records](product/coreintnpu_evaluation.md#eval-simulator) checked against the reviewed revisions. This covers files and records only. |
-| **Implemented** | [64-PE RTL with VLEN=128](product/coreintnpu_evaluation.md#eval-hardware) |
-| **Design target** | [12 nm single core with 256 PEs](product/coreintnpu_product.md#spec-overview), clock sign-off pending |
-| **Under evaluation** | [512-PE option](product/coreintnpu_product.md#spec-acceptance), pending data supply, dispatch and network comparisons |
+| **M1-Sim signed off** | [256-PE single-core main line](product/coreintnpu_evaluation.md#eval-j2-comparison): 38/38 full-core RTL checks, >80% sustained 64³ prepacked-A utilization, [20/20 activations](product/coreintnpu_evaluation.md#eval-activation), and 100% exact parity on three real INT8 vision models |
+| **Deferred (single-port)** | [512-PE single-port option](product/coreintnpu_evaluation.md#eval-j2-comparison): only 1.003×–1.005× speedup under 32 B/cycle LSU; retained for M2 64 B/cycle study |
+| **Blocked (12 nm PDK)** | [12 nm physical sign-off (P1/P2)](product/coreintnpu_evaluation.md#eval-process): missing commercial PDK/SRAM macros; 800 MHz and 1 GHz timing, area, and power remain pending |
 
 <a id="home-architecture" name="home-architecture"></a>
 
@@ -31,7 +30,7 @@ The RV32 scalar core schedules work. The proposed data path uses DMA to move dat
 
 ## From model to verification
 
-Import a quantized TFLite or JAX model into IREE / MLIR and compile the firmware. Check functional results with MPACT and measure cycles in RTL. Initial evaluation focuses on [MobileNetV1 INT8](product/coreintnpu_evaluation.md#eval-models) and [BF16 activations](product/coreintnpu_evaluation.md#eval-activation).
+Import a quantized TFLite or JAX model into IREE / MLIR and compile the firmware. Check functional results with MPACT and measure cycles in RTL. End-to-end validation covers [MobileNetV1 / YOLOv8n / ResNet8 INT8](product/coreintnpu_evaluation.md#eval-models) and [INT8/BF16 activations](product/coreintnpu_evaluation.md#eval-activation).
 
 <a id="home-progress" name="home-progress"></a>
 

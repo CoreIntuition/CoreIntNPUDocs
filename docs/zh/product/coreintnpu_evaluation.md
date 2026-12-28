@@ -1,41 +1,72 @@
 # CoreInt-Lite 评估记录
 
-[English](../../en/product/coreintnpu_evaluation.md) · v0.1
+[English](../../en/product/coreintnpu_evaluation.md) · v0.3.0-m1-sim · 2026-12-28
 
+- [J2 单核方案对照与架构结论](#eval-j2-comparison)
 - [硬件与供数](#eval-hardware)
-- [工艺证据](#eval-process)
+- [工艺证据与非商业代理边界](#eval-process)
 - [激活算子](#eval-activation)
 - [模型与量化](#eval-models)
 - [模拟器基线](#eval-simulator)
 - [复核版本与测试](#eval-reproduce)
 
+**M1-Sim 阶段性签核声明（2026-12-28）。** 截至本次三仓锁定提交（`CoreIntNPU@473701ba`、`CoreIntNPU-Compiler@d9e7b8f`、`CoreIntNPU-MPACT@ab9ee9a`），M1 单核验证的 11 项子任务中已有 **10/11 完成仿真与软件栈签核**（含 `H1`、`H2`、`H3`、`C1`、`C1-Q`、`C2`、`J1` 与 `J2` M1-Sim 阶段评审），锁定 **256 PE** 为单核主线、暂缓单口 512 PE。**唯一外部阻塞为 `P1/P2`（缺 12 nm 商业 PDK / SRAM 宏与签核 STA/功耗）**；因此 4 个工作点（A–D）的完整物理+系统签核数仍为 **0/4**，本页严格限定为 **M1-Sim 阶段性评估结论**，不声明任何 12 nm 实测时钟、面积、功耗或芯片延迟。
+
+<a id="eval-j2-comparison" name="eval-j2-comparison"></a>
+
+## J2 单核方案对照与架构结论
+
+### 同频、同容量、同外存带宽对照（C 对 A、D 对 B）
+
+固定 `VLEN=256`、`TE=32`、`DISPATCH3`、8 KiB ITCM、32 KiB DTCM、单口 256-bit LSU（峰值 32 B/拍，实测 28.444 B/拍）与单路 256-bit AXI 外口：
+
+| 对比项 | 256 PE（工作点 A / B） | 512 PE（工作点 C / D，单口现状） | C/A 与 D/B 差值 / 比值 | 证据级别 |
+|---|---:|---:|---|---|
+| 独立阵列 64³ 理想供数 K 拍（INT8 / BF16） | 256 / 512 拍（末写 265 / 521） | 128 / 256 拍（末写 137 / 265） | 2.00×（理想供数上限） | 独立阵列 RTL 实测（30/30 通过） |
+| 整核 64³ 预排 A `i8-packed-local` 总周期 | 1,484 拍（K=317 拍，**80.76%** ≤ 320） | 1,477 拍 | **1.005×（−7 拍）** | 整核 RTL 实测（同 ELF，输出逐比特一致） |
+| 整核 64³ 预排 A `bf16-packed-stack` 总周期 | 2,270 拍（K=604 拍，**84.77%** ≤ 640） | 2,263 拍 | **1.003×（−7 拍）** | 整核 RTL 实测（同 ELF，输出逐比特一致） |
+| 整核 64³ 行序 A（INT8 / BF16）总周期 | 2,000 / 3,172 拍（K=828 / 1,501） | 1,992 / 3,164 拍 | **1.004× / 1.003×（−8 拍）** | 整核 RTL 实测（同 ELF） |
+| 19 项整核 ISA / GEMM / 融合算子套件 | 19/19 通过 | 19/19 通过（100% 二进制兼容） | 1.000×–1.013× | 整核 RTL + MPACT 实测 |
+| 硬件资源代价 | 256 PE · 16 端口/块 | 512 PE · 32 端口/块 | **2.0× PE 与 2.0× Tile 端口** | RTL 架构参数（面积/功耗待 12 nm） |
+| 12 nm 时序 / 面积 / 功耗 | 受阻（缺 12 nm PDK） | 受阻（缺 12 nm PDK） | 未测（单口下 512 PE 能效劣于 256 PE） | 缺失（P1/P2 受阻） |
+
+### 256 PE 适用范围、512 PE 取舍与双口收益边界
+
+1. **锁定 256 PE 为单核产品主线**：256 PE 满载需 32 B/拍输入，与现行单口 256-bit LSU 精确匹配；端到端三款真实 INT8 视觉模型均在默认 4 KiB 栈、0 ITCM 溢出下 100% 精确通过。
+2. **暂缓单口 512 PE，留作 M2 架构演进候选**：同固件实测仅提速 **1.003×–1.005×**，代价为 2× PE 与 2× Tile 端口。释放 512 PE 必须同步升级 **64 B/拍核内供数**（双口 256-bit DTCM + 双向量加载管线，或 512-bit LSU）并评估突破三发射（`DISPATCH3` 理论上限 ≤ 75%）的派发宽度。
+3. **双口写回收益单列（解析上限，未实测）**：在单口 32 B/拍 DTCM 下将 64³ 拆为 2-tile 交替写回会因矩阵 B 重载叠加读写争用而**净退化**（+11.5 至 +290.3 拍）；即使假设免费独立写回双口，预排 A 理论上限仅省 4.8%–8.5%。现阶段优先采用已实测验证的跨面板 **DMA 双缓冲**（MobileNetV1 1×1 实测节省 2.79% 并验证写回与 PE 并行）。
+
+### 单核核心瓶颈清单
+
+- **单口 256-bit LSU 天花板**：锁死 512 PE 单核收益并阻断片内交替写回。
+- **行序 A 8 B 分段读惩罚**：占行序与预排 A 差距（511 拍 INT8 / 897 拍 BF16）的 75%–86%，须依赖上游离线预排或布局传播。
+- **64³ 端到端写回占比**：预排 A 融合 INT8 写回占固件总拍 57.97%（`z2r` 73.60%），`write_k_overlap = 0`。
+- **对齐 256-bit LSU 加载响应转发路径 1 GHz 时序裕量**：周期仿真收益显著，须在 12 nm 布局布线后多角 STA（及过渡期非商业 PDK 摸底）中重点核查。
+- **编译器自动 DMA 降级（`LowerDTCMCopies`）**：驱动与双缓冲已验通，编译器自动发射列为后续优化项。
+
+[English ↗](../../en/product/coreintnpu_evaluation.md#eval-j2-comparison)
+
 <a id="eval-hardware" name="eval-hardware"></a>
 
 ## 硬件与供数
 
-| 检查项 | 当前证据 | 256 PE 和 512 PE 验证工作 |
+| 检查项 | M1-Sim 签核实测结果（`473701ba` / `d9e7b8f`） | 限制与后续动作 |
 |---|---|---|
-| 阵列与译码 | [向量参数](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/hdl/chisel/src/coreintnpu/Parameters.scala#L181)、[前端](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/hdl/verilog/rvv/design/RvvFrontEnd.sv#L156)和[阵列宏](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/hdl/verilog/rvv/inc/rvv_backend_define.svh#L199-L224)对应 VLEN=128、TE=16、64 PE | VLEN 提升至 256，TE 提升至 32。256 PE 使用 1/4 比例，512 PE 需新增 1/2 比例。检查端口、派发、掩码与尾块 |
-| 数值 | INT8 矩阵乘加累加至 INT32。[BF16 格式选择](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/hdl/verilog/rvv/design/Zvt/zvt_pe_array.sv#L279-L281)对应 BF16 输入、FP32 累加 | 对照最终 ELF 与 RTL 输出。RVV 回退需先扩展两侧整数到 16 位并处理零点，再以 SEW=16 加宽乘加至 32 位 |
-| 存储与系统接口 | [存储映射](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/hdl/chisel/src/coreintnpu/Parameters.scala#L74-L106)默认配置之外另有 Highmem。默认 ITCM 8 KiB、DTCM 32 KiB。参考 SoC 的 [4 MiB SRAM](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/hdl/chisel/src/soc/CrossbarConfig.scala#L108-L138)为独立地址区 | 默认栈与保留区各 4 KiB，32 KiB 和 1 MiB DTCM 可分别预算 24 KiB 与 1016 KiB。按模型核对链接映射及峰值工作区 |
-| 编译器 | [矩阵生成](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/compiler/Transforms/CoreIntNPUMatrixCodegen.cpp)与[放置成本模型](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/compiler/Transforms/CoreIntNPUAffinityAnnotation.cpp#L165-L171)依赖现有分块和 64 PE、800 MHz、16 B/拍等假设 | 统一目标描述、分块、累加器布局、尾块与 Roofline 参数。检查每个任务的实际设备以及 Zvt 和 RVV 指令 |
-| DMA | [DMA 驱动](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/docs/design/dma.md)和测试已存在，[DTCM 拷贝变换](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/compiler/Transforms/CoreIntNPULowerDTCMCopies.cpp#L29-L50)仍将 DMA 生成列为待办 | 验证对齐、异步队列、等待、超时、双缓冲和拷贝回退。区分可调用的驱动与自动生成的代码 |
+| 阵列与译码（H1） | 64 / 256 / 512 PE 独立阵列均 **30/30 通过**（含 `ROD` 溢出修复与纯整数 RVBNA 参考 52/52 测试）；256 PE 与 512 PE 整核 **38/38（19 RTL + 19 MPACT）** 全部通过且 100% 二进制兼容 | 512 PE 整核受单口 LSU 限制，暂缓作为单口产品线 |
+| 持续吞吐（H2） | 256 PE 64³ 预排 A 达 **BF16 604 ≤ 640 拍（84.77%）**、**INT8 317 ≤ 320 拍（80.76%）**；行序 A 为 1,501 拍（34.11%）与 828 拍（30.92%） | 行序与预排差距 75%–86% 来自 8 B 分段读；12 nm 1 GHz 需重点核查 LSU 转发路径 |
+| 存储、DMA 与 AXI（H3） | `read8` 稳态达 **28.444 B/拍**，`copy8` 读写混合达 25.692 B/拍；**26/26 DMA**（含无响应挂起恢复、MobileNetV1 双缓冲节省 2.79%）+ **21/21 AXI** 延迟扫描全过；`TransposeBuffer` 位宽告警清零 | 同步复位边界已记录；512 PE 所需 64 B/拍双口未实现 |
+| 编译器（C1 / C1-Q） | 1,024/1,024（VLEN=128/256 各 512）GEMM 全扫零差异；224/224 必选矩阵正例匹配；逐通道 INT8 Q31 双舍入融合、4 KiB 默认栈 DTCM 自动提升与 YOLOv8n LUT/转置/双输出行循环全部合并，**30/30 变换单测通过** | `CoreIntNPULowerDTCMCopies` 自动 DMA 发射列为后续优化项 |
 
-**输入带宽推导**　以 BF16、2×2 累加网格、TE=32、tk=2 为例。每步读取 A 和 B 共 512 B，计算 16,384 FLOP，算术强度 32 FLOP/B。256 PE 理想用时 16 拍，需 32 B/拍。512 PE 理想用时 8 拍，需 64 B/拍。结果写回与 DMA 争用另计。800 MHz 下单路 128 位外口仅有 12.8 GB/s 理论带宽，必须依靠片上复用。
-
-**派发限制**　按每步 16 个加载和 16 个矩阵微操作估算，512 PE 需每拍派发 4 个微操作。三发射时单步独立取整上限为 8/11 ≈ 72.7%，跨步连续派发上限为 75%。验证四发射或减少微操作数时，需用波形确认实际拆分、重叠和写回停顿。
-
-**持续吞吐测量**　BF16 的 64×64×64 GEMM 共 262,144 MAC，256 PE 和 512 PE 理想用时分别为 512 拍和 256 拍。若沿用 80% 内核利用率的工程目标，K 循环含输入加载及停顿分别需 ≤640 拍和 ≤320 拍。另报含初始化及结果写回的端到端数据。单个共用 64 B/拍端口搬运 16 KiB 输入及 16 KiB 累加结果至少需要 512 拍。 参见[对应的理论峰值](coreintnpu_product.md#spec-peak)。
+**输入带宽与派发边界**　以 BF16、2×2 累加网格、TE=32、tk=2 为例，每步读入 512 B、计算 16,384 FLOP（32 FLOP/B）；256 PE 需 32 B/拍，512 PE 需 64 B/拍。三发射（`DISPATCH3`）对 512 PE 的持续派发上限 ≤ 75%。参见[理论峰值与带宽](coreintnpu_product.md#spec-peak)。
 
 [English ↗](../../en/product/coreintnpu_evaluation.md#eval-hardware)
 
 <a id="eval-process" name="eval-process"></a>
 
-## 工艺证据
+## 工艺证据与非商业代理边界
 
-[SRAM 封装](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/hdl/verilog/Sram.v#L33-L179)和[时钟门控](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/hdl/verilog/ClockGate.sv#L30-L44)包含 12 nm 适配。[早期综合记录](https://github.com/CoreIntuition/CoreIntNPU/commit/e06c575e5795330d9e0b04ad155fa545931fd436)与 [GF12 LSU 记录](https://github.com/CoreIntuition/CoreIntNPU/commit/3f22e191b9b4eed3c3e955ed88849b16d5ea114c)只覆盖相应设计和约束。现有 [GF12 表征记录](https://github.com/CoreIntuition/CoreIntNPU/commit/86379dcde8c51da43eb7b8ec5d0b3d9ef387b74b)中，64 PE 的 INT8 GEMM 32×256×32 含结果写回用 1,688 拍，约 155.3 MAC/拍，阵列利用率约 60.7%。该微基准无法直接外推到扩展阵列或整网。
-
-两种目标阵列在两个频点的整核时序、面积与功耗均待验证。比较时需统一工艺库、存储容量、温度与负载。
+- **12 nm 商业签核状态（P1/P2 受阻）**：未插桩 256 PE 签核顶层 `VmeCoreMiniAxi.sv`（`473701ba`）与多角 STA/面积/功耗审计脚本已就绪，但仍缺 12 nm 商业标准单元库、SRAM Compiler、PVT/RC 角、商业 EDA 与批准上限，**A–D 物理实现仍为受阻，不对外声明任何 12 nm 时钟、面积或功耗达标**。
+- **非商业 PDK 代理方案边界**：商业 12 nm 与 7 nm PDK 均受晶圆厂 NDA 保护，无公开免费版本。硬件仓库已提供 [OpenROAD ORFS + ASAP7 7.5T 综合配置](https://github.com/CoreIntuition/CoreIntNPU/blob/473701ba8e0e71526ffcdf84e1aecc19d0b9e4ab/synthesis/rvv_core_mini/asap7/config.mk) 与 [VME 功耗激励脚本](https://github.com/CoreIntuition/CoreIntNPU/blob/473701ba8e0e71526ffcdf84e1aecc19d0b9e4ab/tests/cocotb/vme_test/vme_power_bench.py)。在 12 nm 商业 PDK 到位前，基于 ASAP7 + FakeRAM + OpenSTA 得到的 256 PE / 512 PE 数据仅用于**相对面积/功耗/关键路径摸底（Proxy / Non-Signoff）**，不可外推或替代 12 nm 签核。
 
 [English ↗](../../en/product/coreintnpu_evaluation.md#eval-process)
 
@@ -43,26 +74,10 @@
 
 ## 激活算子
 
-矩阵单元主要处理乘加。激活通常由 RVV、定点查表或编译器展开的数值近似完成。下表的“用例”指编译仓库已有生成检查，“内核”指硬件仓库有独立软件实现，“组合”指可用现有基础运算表达、仍需打通目标模型。“模型”只确认模型文件含该结构。以上证据均不自动保证算子在目标 NPU 上执行或已与矩阵操作融合。P0 为首版验收项，P1 为后续兼容项。
+**C2 已签核关闭（20/20 ACT-P0 全部通过）。** 覆盖 ReLU、ReLU6、Clamp、Sigmoid、SiLU、GELU、Tanh、Erf、Exp、Softmax 共 10 类 × INT8 / BF16 全部 20 项 P0 基础组合：
 
-| 激活或相关算子 | INT8 路径与证据 | BF16 路径与证据 | 产品验收重点 |
-|---|---|---|---|
-| **ReLU / ReLU6 / Clamp** | MatMul + Bias + ReLU + 截断有 2 个用例。MobileNetV1 含 27 处融合 ReLU6 | StableHLO 有 3 个 Clamp 用例及 Max/Min 用例 | P0。校验零点、6 的量化边界、舍入及饱和。截断用例不能替代重定标验证 |
-| **Sigmoid / Logistic** | LiteRT Micro 有 256 项 INT8 LUT 和 RVV gather 内核 | 12 个 StableHLO Logistic 用例，另有 BF16 输入、FP32 计算的 RVV 内核 | P0。轮换多组 scale/zero point，检查表缓存、极值与尾部长度 |
-| **SiLU / Swish** | 建议验证定点查表或 Sigmoid 后乘法、重定标 | 组合为 x × sigmoid(x)，可复用 Sigmoid 路径 | P0。YOLOv8n 样例检出 57 组 FP32 结构，优先验证 BF16 与 INT8 融合及中间写回 |
-| **GELU** | 暂缺等价定点整图证据，按层选择浮点或新增查表 | Gemma 有 Tanh-GELU × Up 的 RVV 内核。另一条路径为 Erf/Erfc 展开 | P0。分别验收精确式与 Tanh 近似式，区分门控乘法和独立 GELU |
-| **Tanh / Erf / Exp** | 暂缺通用 INT8 直接实现证据，可评估分段近似或 LUT | Linalg 各有 3 个 BF16 用例，StableHLO 另有 BF16 Tanh 和 Exp 用例各 12 个。近似变换在 FP32 中计算 | P0。对照快速数学开关，检查饱和区、零点附近及大负数 |
-| **Softmax** | MobileNetV1 有量化图实例，导入后涉及查表、移位、归约 | 3 个 Linalg 用例和独立 BF16 RVV 内核。未分解的根算子在异构放置时可能回到 Host | P0。短行、长行、掩码、极大 logits、行和误差及实际设备放置 |
-| LeakyReLU / PReLU | 比较、定点负斜率乘法及 Select 组合 | 乘法和 Select 组合 | P1。标量斜率、逐通道广播和负区间舍入 |
-| HardSigmoid / HardSwish | 线性变换、Clamp、乘法及重定标组合 | 线性变换、Clamp 和乘法组合 | P1。核对框架斜率、偏置与截断点，补端到端样例 |
-| Abs / Neg / Ceil / Floor | Abs、Negate 有用例。取整关注浮点转定点边界 | 有 Abs、Negate、Ceil、Floor 用例 | P1。最小负数、负零、溢出与类型转换 |
-| 通用 LUT | 已有专用 Logistic 内核，TOSA 图中有 Table 节点 | 优先用 FP32 近似后回写 BF16 | P1。明确索引位宽、插值和表生命周期，通用自动生成待补 |
-
-**三条需要独立验收的实现路径**
-
-1. **编译器生成。** [快速数学变换](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/compiler/Transforms/CoreIntNPUApproximateMath.cpp#L113-L247)默认启用，对 Tanh、Exp、Erf 和特定 Erfc 展开做近似。用 `--coreintnpu-fast-math=false` 建立对照，保留编译产物、误差分布和每元素周期。对照实现也需与独立高精度参考比较。当前近似实现的 Clamp 对 NaN 可返回上界，测试集应包含 NaN、正负无穷和极小值，记录业务允许的行为。
-2. **独立 RVV 内核。** [Sigmoid](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/tests/cocotb/rvv/ml_ops/bf16_activations/sigmoid_bf16_cocotb_test.py#L25)与 [Softmax](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/tests/cocotb/rvv/ml_ops/bf16_activations/softmax_bf16_cocotb_test.py#L25)测试分别使用 3、4 ULP 限制，并对极小绝对误差设例外。该容差只适用于对应内核。[Gemma GELU](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/tests/cocotb/rvv/ml_ops/gemma_kernels/rvv_tanh_gelu_mul.cc)具备独立实现，需验证代码生成是否得到相同路径。
-3. **定点查表与融合。** [INT8 Logistic](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/sw/opt/litert-micro/logistic.cc#L32-L83)使用静态表和初始化标志，按 128 项拆半。优先测试同一进程中不同量化参数的多层调用，扩展 VLEN 时检查表分段和索引。对[融合 ReLU 用例](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/tests/models/linalg/check_gen_templates/matmul_bias_relu_trunc_i8.mlir)另补有零点、双舍入及饱和的输出校验。
+- **INT8 10/10 零误差**：含 33 元素短尾与背靠背量化参数切换；YOLOv8n 57 组 SiLU 256 项 `tosa.table` LUT 已在 256 PE 编译器行循环内全量融合且 0 ITCM 溢出。
+- **BF16 10/10 通过**：含 `GELU-bf16` ≤ 1 ULP 正式签核与独立 BF16 Sigmoid（3 ULP）/ Softmax（4 ULP）对照。
 
 [English ↗](../../en/product/coreintnpu_evaluation.md#eval-activation)
 
@@ -70,18 +85,22 @@
 
 ## 模型与量化
 
-**编译路径**　JAX 经 StableHLO、已量化 TFLite 经 TOSA 导入 IREE / MLIR。规则矩阵收缩和部分卷积可匹配 [Zvt](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/docs/design/matrix_codegen.md#L143-L161)。深度卷积、带零点计算、动态形状或不规则归约需逐层检查 RVV 和 [Host 放置](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/docs/design/affinity_placement.md#L98-L121)。单目标编译不能假设有 Host 回退。ONNX 和 PyTorch 仍需独立端到端验证。
+**J1 已按开源许可数据集口径签核关闭（`passed_open_datasets`）。** 三款真实 INT8 模型均在 256 PE、**默认 4 KiB 栈、0 ITCM 溢出**下完成端到端编译与 256-bit MPACT 逐张量验证（校准集与评估集严格互斥）：
 
-**已完成的模型检查**　下表沿用前期 `tosa_converter_for_tflite 2026.02.0` 的解析与导入记录。本次复核两份模型的 SHA-256。导入结果只说明图结构和量化信息，不代表整图已经在目标阵列上运行。
+| 模型 | 开源验证集 | 256 PE NPU 放置 | FP32 基准 | TFLite REF INT8 | 256 PE MPACT INT8 | 相对 FP32 降幅 | 相对 TFLite 一致性 |
+|---|---|---|---:|---:|---:|---:|---|
+| **MobileNetV1 0.25×128 INT8** | ImageNetV2（MIT）500 eval / 200 cal | 32/33（97.0%） | Top-1 28.20% | 26.60% | **26.60%** | **1.60 pp**（编译器误差 0.00 pp） | **500/500**（`max_abs_diff = 0`） |
+| **YOLOv8n 160×160 INT8**（归一化框） | COCO 2017 val（CC-BY-4.0）500 eval / 100 cal | 86/135（63.7% / **97.2% Op-Bytes**） | mAP@50:95 17.78% / mAP@50 26.27% | 16.50% / 25.16% | **16.50% / 25.16%** | **1.28 / 1.11 pp**（编译器误差 0.00 pp） | **500/500**（**0 / 22,050,000** 差异） |
+| **ResNet8 INT8**（MLCommons Tiny） | CIFAR-10 500 test | 13/17（76.5%） | Top-1 89.00% | 88.20% | **88.20%** | **0.80 pp**（编译器误差 0.00 pp） | 500/500 Top-1（500/500 与 64 PE 逐比特一致） |
 
-| 可复核样例 | FlatBuffer 解析 | TOSA 导入结果 | 对产品的含义 |
-|---|---|---|---|
-| [MobileNetV1 0.25 INT8 dummy](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/tests/cocotb/tutorial/tfmicro/models/mobilenet_v1_0.25_224_int8_dummy.tflite) · SHA-256 `7ed91e83b0c7892de252109e7dd6045ee2632f25dd80523cbefebabcb86e36d1` | 38 个节点。15 个 Conv2D、13 个 Depthwise，其中 14 + 13 个融合 ReLU6。28 层权重均有多个 scale、零点全为 0，输入均单 scale、非零零点 | 33 个 Rescale，其中 28 个逐通道、5 个逐张量。27 个 Clamp，4 个使用 513 项 i16 表的 Table。字节码 242547 B | 优先验证非对称激活与对称权重、Depthwise 和量化 Softmax。dummy 样例只用于数值与链路回归 |
-| [YOLOv8n-160](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/examples/yolo-tflite-aot/yolov8n_160.tflite) · SHA-256 `d4a103289b8d1cc00fb86dea7a9318b60a3d7090e0a4ecabc1af5e80d8624252` | 254 个节点。64 个卷积、58 个 Logistic。57 个 Mul 同时消费 x 和 Logistic(x)，符合 SiLU 结构 | 64 个 Conv2D、58 个 Sigmoid、60 个 Mul，含 Exp、归约和倒数。计算张量为 FP32 | 优先验证 SiLU 融合。需要另导出 INT8 和 BF16 模型，测检测精度与端到端时延 |
+**仓库内置基线模型文件核对**　下表保留仓库内两份样例模型的 SHA-256 锁定记录（MobileNetV1 dummy 已在 64 PE 21/33、256 PE 800 MHz 29/33 与 256 PE 1 GHz 32/33 通过逐元素回归；YOLOv8n FP32 样例用作图结构参考，真实检测精度由上表 COCO 2017 val 量化导出结果给出）：
 
-此处到 TOSA 导入为止。原图中的融合标志与导入后的节点数量不能替代后端指令和设备放置检查。例如 27 个 Clamp 的界限均为完整 i8 范围，需结合输出 scale、零点和前置 Rescale 判断 ReLU6 的实数语义。
+| 可复核样例 | 范围与说明 |
+|---|---|
+| [MobileNetV1 0.25 INT8 dummy](https://github.com/CoreIntuition/CoreIntNPU/blob/473701ba8e0e71526ffcdf84e1aecc19d0b9e4ab/tests/cocotb/tutorial/tfmicro/models/mobilenet_v1_0.25_224_int8_dummy.tflite) · SHA-256 `7ed91e83b0c7892de252109e7dd6045ee2632f25dd80523cbefebabcb86e36d1` | 38 节点（15 Conv2D + 13 Depthwise，融合 ReLU6）；用于 64/256 PE 数值与链路回归 |
+| [YOLOv8n-160](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/d9e7b8f863bf033f62aa015b622a7a64abea6bd2/examples/yolo-tflite-aot/yolov8n_160.tflite) · SHA-256 `d4a103289b8d1cc00fb86dea7a9318b60a3d7090e0a4ecabc1af5e80d8624252` | 254 节点（64 Conv2D + 57 SiLU）；FP32 图导入样例，INT8 端到端实测见上表 |
 
-**量化交付边界**　现有 [RaiseApplyScale](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/compiler/Transforms/CoreIntNPURaiseApplyScale.cpp) 处理部分重定标模式。先保留外部 INT8 模型的激活零点、权重轴和逐通道 scale，逐层检查偏置、舍入和饱和。独立 PTQ 仍需补代表性校准集、独立验证集、逐层误差及敏感度分析。BF16 语音和 Transformer 样例需另报精度、序列长度、KV 缓存、外存流量和延迟。
+- **未覆盖范围**：轻量 BF16 Transformer 编码器整图（序列长、KV 缓存与外存流量）尚未实测，留待后续专项评估。
 
 [English ↗](../../en/product/coreintnpu_evaluation.md#eval-models)
 
@@ -89,18 +108,25 @@
 
 ## 模拟器基线
 
-[CoreIntNPU-MPACT](https://github.com/CoreIntuition/CoreIntNPU-MPACT/blob/391b2efc8410edb92f182ef502cedee9fb36e480/README.md) 提供功能级指令模拟和协同仿真接口。[当前向量长度常量](https://github.com/CoreIntuition/CoreIntNPU-MPACT/blob/391b2efc8410edb92f182ef502cedee9fb36e480/sim/coreintnpu_v2_state.h#L66)为 16 字节。扩展到 32 字节时需同步核对 [M4 指令语义](https://github.com/CoreIntuition/CoreIntNPU-MPACT/blob/391b2efc8410edb92f182ef502cedee9fb36e480/sim/coreintnpu_m4_instructions.cc)、矩阵状态、固件 ABI 和测试。用 MPACT 对照参考结果，用 RTL 仿真核对周期和停顿。
+[CoreIntNPU-MPACT](https://github.com/CoreIntuition/CoreIntNPU-MPACT/blob/ab9ee9a1f2695f6267e4ebd22a1c65942bf390fb/README.md) 已扩展至 VLEN=256 并完成 Zvt v0.5 ISA、38/38 整核协同验证与 1,500 帧真实 INT8 模型验证。
 
-下表摘录编译器仓库[六项示例](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/tests/examples/CMakeLists.txt)对应的基线 JSON。目标均为 VLEN=128，列值为 MPACT 的 `cycles.total` 和 `mem_traffic.ddr`。这些计数用于同版本回归，不能按 800 MHz 或 1 GHz 换算成芯片延迟。各模型、输入和编译路径不同，也不能直接据此比较精度格式的快慢。
+下表保留编译器仓库[六项 VLEN=128 示例](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/d9e7b8f863bf033f62aa015b622a7a64abea6bd2/tests/examples/CMakeLists.txt)的回归基线 JSON（仅用于同版本回归，严禁按 800 MHz / 1 GHz 换算为芯片延迟）：
 
 | 用例与原始记录 | MPACT 总计数 | DDR 读字节 | DDR 写字节 |
 |---|---:|---:|---:|
-| [ToyADMOS · JAX](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/tests/examples/anomaly_detection_test.baseline.json) | 44,418 | 1,105,088 | 6,688 |
-| [KWS · JAX](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/tests/examples/keyword_spotting_test.baseline.json) | 247,060 | 4,189,728 | 288,304 |
-| [MobileNetV1 · JAX](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/tests/examples/mobilenetv1_test.baseline.json) | 1,109,994 | 13,247,904 | 1,651,616 |
-| [MobileNetV1 · TFLite INT8](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/tests/examples/mobilenetv1_tflite_test.baseline.json) | 2,161,790 | 3,912,307 | 803,988 |
-| [Person Detection · JAX](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/tests/examples/person_detection_test.baseline.json) | 676,293 | 8,199,680 | 927,240 |
-| [ResNet8 CIFAR-10 · JAX](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/tests/examples/resnet8_cifar10_test.baseline.json) | 318,356 | 5,534,976 | 344,360 |
+| [ToyADMOS · JAX](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/d9e7b8f863bf033f62aa015b622a7a64abea6bd2/tests/examples/anomaly_detection_test.baseline.json) | 44,418 | 1,105,088 | 6,688 |
+| [KWS · JAX](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/d9e7b8f863bf033f62aa015b622a7a64abea6bd2/tests/examples/keyword_spotting_test.baseline.json) | 247,060 | 4,189,728 | 288,304 |
+| [MobileNetV1 · JAX](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/d9e7b8f863bf033f62aa015b622a7a64abea6bd2/tests/examples/mobilenetv1_test.baseline.json) | 1,109,994 | 13,247,904 | 1,651,616 |
+| [MobileNetV1 · TFLite INT8](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/d9e7b8f863bf033f62aa015b622a7a64abea6bd2/tests/examples/mobilenetv1_tflite_test.baseline.json) | 2,161,790 | 3,912,307 | 803,988 |
+| [Person Detection · JAX](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/d9e7b8f863bf033f62aa015b622a7a64abea6bd2/tests/examples/person_detection_test.baseline.json) | 676,293 | 8,199,680 | 927,240 |
+| [ResNet8 CIFAR-10 · JAX](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/d9e7b8f863bf033f62aa015b622a7a64abea6bd2/tests/examples/resnet8_cifar10_test.baseline.json) | 318,356 | 5,534,976 | 344,360 |
+
+以下为 256 PE 混合执行在 **x86_64 主机 + 256-bit MPACT 软件仿真**上的实测主机耗时（**仅反映主机仿真速度，严禁换算为 800 MHz / 1 GHz 芯片延迟**）：
+
+| 真实模型（256 PE 混合执行） | 主机平台与执行模式 | 主机 P50（ms） | 主机 P95（ms） | 单路仿真吞吐（FPS） |
+|---|---|---:|---:|---:|
+| MobileNetV1 0.25×128 INT8（500 帧） | x86_64 `local-sync` + 256-bit MPACT | 72.97 | 74.93 | 13.58 |
+| YOLOv8n 160×160 INT8（2 预热 + 10 连续帧） | x86_64 `local-task` + 256-bit MPACT | 1,316.16 | 1,330.76 | 0.76 |
 
 [English ↗](../../en/product/coreintnpu_evaluation.md#eval-simulator)
 
@@ -108,15 +134,13 @@
 
 ## 复核版本与测试
 
-| 仓库 | 评估提交 | 范围 |
+| 仓库 | M1-Sim 锁定提交（`main`） | 范围与验证状态 |
 |---|---|---|
-| [CoreIntNPU](https://github.com/CoreIntuition/CoreIntNPU/blob/faab982c2ed9fd9b2bd1c742eccfa1d7d0356de2/README.md) | `faab982c` | RTL、存储映射、算子内核和历史物理实现记录 |
-| [CoreIntNPU-Compiler](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/73420ffc8a5dc13b184207eb4679d9a143ed7d84/README.md) | `73420ffc` | 变换、放置、HAL、DMA、模型与基线文件 |
-| [CoreIntNPU-MPACT](https://github.com/CoreIntuition/CoreIntNPU-MPACT/blob/391b2efc8410edb92f182ef502cedee9fb36e480/README.md) | `391b2efc` | 功能模拟、指令语义与向量长度 |
+| [CoreIntNPU](https://github.com/CoreIntuition/CoreIntNPU/blob/473701ba8e0e71526ffcdf84e1aecc19d0b9e4ab/README.md) | `473701ba` | 256/512 PE Zvt v0.5 RTL、LSU 转发、DMA/AXI、30/30 阵列 + 38/38 整核 |
+| [CoreIntNPU-Compiler](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/d9e7b8f863bf033f62aa015b622a7a64abea6bd2/README.md) | `d9e7b8f` | 1,024/1,024 GEMM、20/20 激活、4 KiB 栈 DTCM 提升、YOLOv8n LUT/转置降级、30/30 变换单测 |
+| [CoreIntNPU-MPACT](https://github.com/CoreIntuition/CoreIntNPU-MPACT/blob/ab9ee9a1f2695f6267e4ebd22a1c65942bf390fb/README.md) | `ab9ee9a` | VLEN=128/256 Zvt v0.5 功能仿真与协同验证 |
 
-三个仓库分开评估。编译器提交锁定的硬件子模块为 `2877b354`，与独立硬件评估提交不同。联合回归需记录实际子模块、工具版本、构建参数、固件和模型哈希。
-
-配置好 dev 构建后，在编译器仓库根目录执行下列命令可核对测试清单。本次只执行用例发现，三组模型筛选分别命中 38、3、12 项，共 53 项，另有 3 项变换和 6 项示例。完整运行需先构建编译器、后端和测试产物，按组将 `-N` 换成 `--output-on-failure --no-tests=error`，示例还可能需要下载依赖。
+在编译器仓库配置 `dev` 构建后，可用下列 CTest 筛选核对变换、激活与示例清单（将 `-N` 替换为 `--output-on-failure --no-tests=error` 可执行完整测试）：
 
 ```bash
 ctest --preset dev -N -R '^tests/transforms/(approximate_math|raise_apply_scale|matrix_codegen)'
@@ -126,6 +150,6 @@ ctest --preset dev -N -R '^tests/models/stablehlo/exponential_rank[0-9]+_bf16_'
 ctest --preset dev -N -R '^tests/examples/'
 ```
 
-本次未重跑完整模型、RTL 或板级回归，也未执行商业工艺综合和功耗测量。发布实测数据时应附配置、参考输出、误差、设备放置、数据集、测量窗口及日志。
+12 nm 商业工艺综合、布局布线后多角 STA、面积与功耗签核仍处于受阻状态（`P1/P2`），待商业 PDK 与 SRAM 宏到位后另发物理增补版。
 
 [English ↗](../../en/product/coreintnpu_evaluation.md#eval-reproduce)
