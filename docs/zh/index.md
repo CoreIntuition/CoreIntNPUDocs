@@ -1,6 +1,6 @@
 # CoreInt-Lite 单核 NPU
 
-[English](../en/index.md) · v0.1 设计评估
+[English](../en/index.md) · v0.3.0-m1-sim 阶段性评审
 
 **面向边缘视觉与语音推理的 RISC-V NPU IP**。在单核内用 Zvt 执行密集乘加，用 RVV 处理激活、归约和重定标。
 
@@ -10,14 +10,13 @@
 
 ## 如何选型
 
-公开 RTL 基线为 64 PE。12 nm 产品以 **256 PE** 为设计目标，**512 PE** 用于扩展评估。两种阵列均计划评估 800 MHz 与 1 GHz。请按精度和目标频点查看[理论峰值与带宽](product/coreintnpu_product.md#spec-peak)。
+M1-Sim 阶段性评审已锁定 **256 PE** 为单核产品主线，**单口 512 PE** 已暂缓（仅在 M2 升级 64 B/拍供数后重评）。两种配置的目标频点（800 MHz / 1 GHz）理论峰值见[理论峰值与带宽](product/coreintnpu_product.md#spec-peak)，12 nm 物理签核（`P1/P2`）仍受阻。
 
-| 状态 | v0.1 适用范围 |
+| 状态 | v0.3.0-m1-sim 适用范围 |
 |---|---|
-| **已验证** | [两份模型文件的 SHA-256](product/coreintnpu_evaluation.md#eval-models) 和[六条基线记录](product/coreintnpu_evaluation.md#eval-simulator)已按评估提交核对，仅覆盖文件与记录 |
-| **已有实现** | [64 PE RTL 与 VLEN=128](product/coreintnpu_evaluation.md#eval-hardware) |
-| **设计目标** | [12 nm 单核 256 PE](product/coreintnpu_product.md#spec-overview)，目标频率待签核 |
-| **评估中** | [512 PE 扩展配置](product/coreintnpu_product.md#spec-acceptance)，需验证供数、派发和整网收益 |
+| **M1-Sim 已签核** | [256 PE 单核主线](product/coreintnpu_evaluation.md#eval-j2-comparison)：RTL 38/38 整核、64³ 预排 A >80% 持续利用率、[20/20 激活](product/coreintnpu_evaluation.md#eval-activation)及三款真实 INT8 模型 100% 精确对齐 |
+| **暂缓（单口）** | [512 PE 单口配置](product/coreintnpu_evaluation.md#eval-j2-comparison)：单口 32 B/拍下仅提速 1.003×–1.005×，留作 M2 64 B/拍架构候选 |
+| **受阻（待 12 nm）** | [12 nm 物理签核（P1/P2）](product/coreintnpu_evaluation.md#eval-process)：缺商业 PDK / SRAM 宏，800 MHz 与 1 GHz 实测时序、面积、功耗均待补齐 |
 
 <a id="home-architecture" name="home-architecture"></a>
 
@@ -31,7 +30,7 @@ RV32 标量核负责任务调度。规划中的数据路径从 AXI4 经 DMA 搬�
 
 ## 从模型到验证
 
-先将已量化 TFLite 或 JAX 模型导入 IREE / MLIR，编译为固件。使用 MPACT 核对功能，再用 RTL 统计周期。首批评估聚焦 [MobileNetV1 INT8](product/coreintnpu_evaluation.md#eval-models) 和 [BF16 激活](product/coreintnpu_evaluation.md#eval-activation)。
+先将已量化 TFLite 或 JAX 模型导入 IREE / MLIR，编译为固件。使用 MPACT 核对功能，再用 RTL 统计周期。已完成 [MobileNetV1 / YOLOv8n / ResNet8 INT8](product/coreintnpu_evaluation.md#eval-models) 与 [INT8/BF16 激活](product/coreintnpu_evaluation.md#eval-activation) 端到端验证。
 
 <a id="home-progress" name="home-progress"></a>
 
