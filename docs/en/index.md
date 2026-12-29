@@ -14,7 +14,7 @@ The M1-Sim staged review locks **256 PEs** as the single-core product main line 
 
 | Status | Scope in v0.3.0-m1-sim |
 |---|---|
-| **M1-Sim signed off** | [256-PE single-core main line](product/coreintnpu_evaluation.md#eval-j2-comparison): 38/38 full-core RTL checks, >80% sustained 64³ prepacked-A utilization, [20/20 activations](product/coreintnpu_evaluation.md#eval-activation), and 100% exact parity on three real INT8 vision models |
+| **M1-Sim review** | The [256-PE core](product/coreintnpu_evaluation.md#eval-j2-comparison) passed 19 RTL and 19 MPACT checks. K-loop utilization exceeded 80% on 64³ GEMM with prepacked A. See [activation tolerances](product/coreintnpu_evaluation.md#eval-activation) and [model parity](product/coreintnpu_evaluation.md#eval-models). |
 | **Deferred (single-port)** | [512-PE single-port option](product/coreintnpu_evaluation.md#eval-j2-comparison): only 1.003×–1.005× speedup under 32 B/cycle LSU; retained for M2 64 B/cycle study |
 | **Blocked (12 nm PDK)** | [12 nm physical sign-off (P1/P2)](product/coreintnpu_evaluation.md#eval-process): missing commercial PDK/SRAM macros; 800 MHz and 1 GHz timing, area, and power remain pending |
 
