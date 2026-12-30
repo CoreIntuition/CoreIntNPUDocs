@@ -4,7 +4,13 @@ schema_version: 1
 product: CoreInt-Lite
 version: v0.3.0-m1-sim
 status: m1_sim_signed_off
+# Historical J1 runner status. The archived ResNet8 tensors match 495/500.
 joint_validation: passed_open_datasets
+audit:
+  resnet8_exact_vs_tflite: 495/500
+  resnet8_top1_vs_tflite: 500/500
+  activation_rows_within_limits: 19/20
+  full_revalidation_required: true
 release_eligible: false
 reviewed_revisions:
   hardware: {repo: CoreIntuition/CoreIntNPU, sha: 473701ba8e0e71526ffcdf84e1aecc19d0b9e4ab}
@@ -33,7 +39,7 @@ simulator_source_defaults:
     - path: mpact-riscv-0004-speed-up-emulation.patch
       sha256: 5fc145a4819505ad06cae56f11bac56796234f27da280991ef37f5b9eba82cab
     - path: coreintnpu-mpact-0001-vme-m4-and-dma.patch
-      sha256: 72923dbec67c0d84f943539cd5292b6ddab40b74c07fd8a6f2d3c954be61e930
+      sha256: 6c4de7e9850fe4c5f844feb0cdcb6f3c04709f6fab06b178482671f37e678c2c
 models:
   - repo_key: hardware
     path: tests/cocotb/tutorial/tfmicro/models/mobilenet_v1_0.25_224_int8_dummy.tflite

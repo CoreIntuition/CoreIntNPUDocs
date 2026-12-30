@@ -12,7 +12,7 @@
 
 ## Product scope
 
-The public RTL baseline is a single 64-PE core. CoreInt-Lite targets edge vision, keyword spotting, speech and lightweight Transformer inference. Test 800 MHz first, then 1 GHz. The 512-PE design is an evaluation option.
+The public RTL supports a 64-PE regression baseline, the 256-PE single-core design and a single-port 512-PE evaluation option. CoreInt-Lite targets edge vision, keyword spotting, speech and lightweight Transformer inference. Both 800 MHz and 1 GHz are 12 nm timing targets.
 
 | Parameter | Product target | Expansion study |
 |---|---|---|

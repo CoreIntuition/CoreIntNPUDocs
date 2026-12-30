@@ -10,7 +10,7 @@
 - [Simulator baseline](#eval-simulator)
 - [Reproducing the review](#eval-reproduce)
 
-**M1-Sim phased sign-off notice (2026-12-28).** At the locked three-repository commits (`CoreIntNPU@473701ba`, `CoreIntNPU-Compiler@d9e7b8f`, `CoreIntNPU-MPACT@ab9ee9a`), **10 of 11 M1 single-core subtasks are signed off on simulation and software stack** (`H1`, `H2`, `H3`, `C1`, `C1-Q`, `C2`, `J1`, and `J2` M1-Sim phased review), locking **256 PE** as the single-core main line and deferring single-port 512 PE. **The sole external blocker is `P1/P2` (missing commercial 12 nm PDK, SRAM macros, and sign-off STA/power).** Full physical+system sign-off across workpoints A–D remains **0/4**; this page strictly reports **M1-Sim staged evaluation findings** and makes no 12 nm silicon frequency, area, power, or chip latency claim.
+**M1-Sim review (2026-12-28).** The project board recorded 10 of 11 tasks complete. The review selected **256 PE** and deferred the single-port 512-PE design. The results below refer to the revisions listed at the end of this page. A subsequent audit found deviations in the C2 GELU probes and J1 ResNet8 outputs. Physical and system sign-off remains **0/4**. P1/P2 require a commercial 12 nm PDK, SRAM macros and sign-off timing and power data.
 
 <a id="eval-j2-comparison" name="eval-j2-comparison"></a>
 
@@ -23,16 +23,16 @@ Fixed configuration: `VLEN=256`, `TE=32`, `DISPATCH3`, 8 KiB ITCM, 32 KiB DTCM, 
 | Metric | 256 PE (Points A / B) | 512 PE (Points C / D, single-port) | C/A & D/B delta / ratio | Evidence tier |
 |---|---:|---:|---|---|
 | Isolated array 64³ ideal-supply K cycles (INT8 / BF16) | 256 / 512 (final write 265 / 521) | 128 / 256 (final write 137 / 265) | 2.00× (ideal supply ceiling) | Isolated array RTL (30/30 pass) |
-| Full-core 64³ prepacked-A `i8-packed-local` total cycles | 1,484 (K=317, **80.76%** ≤ 320) | 1,477 | **1.005× (−7 cycles)** | Full-core RTL (identical ELF, bit-exact) |
-| Full-core 64³ prepacked-A `bf16-packed-stack` total cycles | 2,270 (K=604, **84.77%** ≤ 640) | 2,263 | **1.003× (−7 cycles)** | Full-core RTL (identical ELF, bit-exact) |
+| Full-core 64³ prepacked-A `i8-packed-local` total cycles | 1,484 (K=317 ≤ 320, **80.76%**) | 1,477 | **1.005× (−7 cycles)** | Full-core RTL (identical ELF, bit-exact) |
+| Full-core 64³ prepacked-A `bf16-packed-stack` total cycles | 2,270 (K=604 ≤ 640, **84.77%**) | 2,263 | **1.003× (−7 cycles)** | Full-core RTL (identical ELF, bit-exact) |
 | Full-core 64³ row-major A (INT8 / BF16) total cycles | 2,000 / 3,172 (K=828 / 1,501) | 1,992 / 3,164 | **1.004× / 1.003× (−8 cycles)** | Full-core RTL (identical ELF) |
-| 19-test full-core ISA / GEMM / fused-op suite | 19/19 pass | 19/19 pass (100% binary-compatible) | 1.000×–1.013× | Full-core RTL + MPACT |
+| 19 full-core ISA, GEMM and fused-op tests | RTL 19/19, MPACT 19/19 | RTL 19/19 | Same firmware suite | 4 ISA checks and 15 matching output SHA-256 hashes |
 | Hardware resource cost | 256 PE · 16 ports/block | 512 PE · 32 ports/block | **2.0× PEs and 2.0× tile ports** | RTL architecture (12 nm area/power pending) |
-| 12 nm timing / area / power | Blocked (no 12 nm PDK) | Blocked (no 12 nm PDK) | Unmeasured (single-port 512 PE efficiency strictly worse than 256 PE) | Missing (P1/P2 blocked) |
+| 12 nm timing / area / power | Blocked (no 12 nm PDK) | Blocked (no 12 nm PDK) | Energy efficiency unmeasured | Missing (P1/P2 blocked) |
 
 ### 256-PE applicability, 512-PE trade-off, and dual-port boundary
 
-1. **Lock 256 PE as the single-core product main line**: 256 PE matches the 32 B/cycle single-port 256-bit LSU supply ceiling and passes all three real INT8 vision models with default 4 KiB stack and 0 ITCM overflows.
+1. **Select 256 PE for the single-core design.** Its 32 B/cycle input demand matches the peak supply of the single-port 256-bit LSU. Total cycles include loads and writeback. The utilization figures cover only the prepacked-A K loop.
 2. **Defer single-port 512 PE; retain as an M2 architectural option only with 64 B/cycle supply**: Full-core single-port speedup is only **1.003×–1.005×** at 2× PE and 2× tile-port cost. Unlocking 512 PE requires **64 B/cycle local supply** (dual-port 256-bit DTCM + dual vector load pipes, or 512-bit LSU) plus wider issue beyond `DISPATCH3` (capped at ≤ 75% sustained dispatch).
 3. **Dual-port writeback gain listed separately (analytical ceiling, unmeasured)**: Splitting 64³ into 2-tile alternating writeback on the current single-port 32 B/cycle DTCM causes a **net slowdown** (+11.5 to +290.3 cycles) due to B reload plus read/write port contention; even assuming a free dedicated writeback port, prepacked-A ceiling gain is only 4.8%–8.5%. Cross-panel **DMA double buffering** (measured −2.79% on MobileNetV1 1×1 with concurrent PE/writeback activity) is the preferred overlap path for 256 PE.
 
@@ -52,8 +52,8 @@ Fixed configuration: `VLEN=256`, `TE=32`, `DISPATCH3`, 8 KiB ITCM, 32 KiB DTCM, 
 
 | Area | M1-Sim signed-off evidence (`473701ba` / `d9e7b8f`) | Limits and next steps |
 |---|---|---|
-| Array & decode (H1) | 64 / 256 / 512 PE isolated arrays **30/30 pass** (including `ROD` overflow fix and pure-integer RVBNA reference 52/52 tests); 256 PE & 512 PE full-core **38/38 (19 RTL + 19 MPACT)** pass with 100% binary compatibility | Single-port 512 PE deferred due to LSU bandwidth bottleneck |
-| Sustained throughput (H2) | 256 PE 64³ prepacked-A reaches **BF16 604 ≤ 640 cycles (84.77%)** and **INT8 317 ≤ 320 cycles (80.76%)**; row-major A is 1,501 (34.11%) and 828 cycles (30.92%) | 75%–86% of row-major gap is 8 B segmented loads; check LSU forwarding path at 1 GHz in 12 nm STA |
+| Array and decode (H1) | The 64-, 256- and 512-PE isolated arrays passed 30/30 each. The 256-PE suite passed 19 RTL and 19 MPACT checks. The 512-PE RTL passed the same 19 firmware tests. | Compatibility applies to the tested binaries. Five H2 comparisons used the same firmware across both RTL configurations. |
+| Sustained throughput (H2) | 256 PE 64³ prepacked-A K loop reaches **BF16 604 ≤ 640 cycles (84.77%)** and **INT8 317 ≤ 320 cycles (80.76%)**; row-major A is 1,501 (34.11%) and 828 cycles (30.92%) | 75%–86% of row-major gap is 8 B segmented loads; check LSU forwarding path at 1 GHz in 12 nm STA |
 | Memory, DMA & AXI (H3) | `read8` reaches **28.444 B/cycle**, `copy8` reaches 25.692 B/cycle; **26/26 DMA** (including hang recovery & MobileNetV1 double-buffering −2.79%) + **21/21 AXI** latency sweeps pass; `TransposeBuffer` width warnings cleared | Sync-reset boundary documented; 64 B/cycle dual-port for 512 PE not implemented |
 | Compiler (C1 / C1-Q) | 1,024/1,024 (512 each at VLEN=128/256) GEMM sweeps exact; 224/224 mandatory matrix shapes matched; per-channel INT8 Q31 double-round fusion, default 4 KiB stack DTCM promotion, and YOLOv8n LUT/transposed/dual-sink epilogue rolling merged (**30/30 transform unit tests pass**) | Automated DMA emission in `CoreIntNPULowerDTCMCopies` tracked as follow-on optimization |
 
@@ -74,10 +74,10 @@ Fixed configuration: `VLEN=256`, `TE=32`, `DISPATCH3`, 8 KiB ITCM, 32 KiB DTCM, 
 
 ## Activation operators
 
-**C2 is signed off (`20/20` ACT-P0 passing)** across ReLU, ReLU6, Clamp, Sigmoid, SiLU, GELU, Tanh, Erf, Exp, and Softmax in both INT8 and BF16:
+**C2 exercised 20 ACT-P0 combinations. On review, 19 met the limits across all probes.** Both INT8 and BF16 were tested for ReLU, ReLU6, Clamp, Sigmoid, SiLU, GELU, Tanh, Erf, Exp and Softmax.
 
 - **INT8 10/10 exact**: Includes 33-element tails and back-to-back quantization parameter switches; all 57 YOLOv8n SiLU 256-entry `tosa.table` LUTs fuse cleanly into 256-PE row loops with 0 ITCM overflows.
-- **BF16 10/10 pass**: Includes approved `GELU-bf16` ≤ 1 ULP tolerance plus standalone BF16 Sigmoid (3 ULP) and Softmax (4 ULP) baselines.
+- **BF16** limits are 3 ULP for Sigmoid, 4 ULP for Softmax and 1 ULP for GELU. Archived GELU errors were 1 ULP on the default extrema, 4 ULP on the 33-element tail and 12,747 ULP on fast-math extrema.
 
 [中文 ↗](../../zh/product/coreintnpu_evaluation.md#eval-activation)
 
@@ -85,13 +85,13 @@ Fixed configuration: `VLEN=256`, `TE=32`, `DISPATCH3`, 8 KiB ITCM, 32 KiB DTCM, 
 
 ## Models and quantization
 
-**J1 is signed off under the open-license dataset contract (`passed_open_datasets`).** All three real INT8 models compile with **default 4 KiB stack and 0 ITCM overflows** and match `TFLite BUILTIN_REF` element-by-element on 256-bit MPACT (strictly disjoint calibration and evaluation splits):
+**Archived J1 comparisons.** All three models ran on 256-bit MPACT with the default 4 KiB stack and zero reported ITCM overflows. The 256-PE placement model used a 1 GHz target for MobileNetV1 and ResNet8 and 800 MHz for YOLOv8n. The table separates accuracy from elementwise agreement.
 
 | Model | Open-license dataset | 256-PE NPU placement | FP32 baseline | TFLite REF INT8 | 256-PE MPACT INT8 | Drop vs FP32 | Parity vs TFLite |
 |---|---|---|---:|---:|---:|---:|---|
 | **MobileNetV1 0.25×128 INT8** | ImageNetV2 (MIT), 500 eval / 200 cal | 32/33 (97.0%) | Top-1 28.20% | 26.60% | **26.60%** | **1.60 pp** (0.00 pp compiler err) | **500/500** (`max_abs_diff = 0`) |
 | **YOLOv8n 160×160 INT8** (norm boxes) | COCO 2017 val (CC-BY-4.0), 500 eval / 100 cal | 86/135 (63.7% / **97.2% Op-Bytes**) | mAP@50:95 17.78% / mAP@50 26.27% | 16.50% / 25.16% | **16.50% / 25.16%** | **1.28 / 1.11 pp** (0.00 pp compiler err) | **500/500** (**0 / 22,050,000** diff) |
-| **ResNet8 INT8** (MLCommons Tiny) | CIFAR-10, 500 test | 13/17 (76.5%) | Top-1 89.00% | 88.20% | **88.20%** | **0.80 pp** (0.00 pp compiler err) | 500/500 Top-1 (500/500 exact vs 64 PE) |
+| **ResNet8 INT8** (MLCommons Tiny) | CIFAR-10, 500 test | 13/17 (76.5%) | Top-1 89.00% | 88.20% | **88.20%** | **0.80 pp** (0.00 pp compiler err) | 495/500 exact, 500/500 Top-1 agreement. All 500 matched 64 PE exactly. |
 
 **In-repo baseline model file check.** The table below retains the SHA-256 locks for the two checked-in repository samples (MobileNetV1 dummy passes element-exact regression across 64 PE 21/33, 256 PE 800 MHz 29/33, and 256 PE 1 GHz 32/33; YOLOv8n FP32 serves as the graph-import reference while real detection accuracy is reported above on COCO 2017 val):
 
@@ -108,7 +108,7 @@ Fixed configuration: `VLEN=256`, `TE=32`, `DISPATCH3`, 8 KiB ITCM, 32 KiB DTCM, 
 
 ## Simulator baseline
 
-[CoreIntNPU-MPACT](https://github.com/CoreIntuition/CoreIntNPU-MPACT/blob/ab9ee9a1f2695f6267e4ebd22a1c65942bf390fb/README.md) is extended to VLEN=256 and verified across the full Zvt v0.5 ISA, 38/38 full-core RTL checks, and 1,500 frames of real-model INT8 execution.
+[CoreIntNPU-MPACT](https://github.com/CoreIntuition/CoreIntNPU-MPACT/blob/ab9ee9a1f2695f6267e4ebd22a1c65942bf390fb/README.md) was reviewed at standalone commit `ab9ee9a`. The hardware and nested compiler submodules pin `0c5233f`. Check the simulator patches and loaded shared libraries when reproducing results.
 
 The table below retains the regression baseline JSONs for the [six VLEN=128 compiler examples](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/d9e7b8f863bf033f62aa015b622a7a64abea6bd2/tests/examples/CMakeLists.txt) (for same-version regression only; do not convert to 800 MHz / 1 GHz chip latency):
 
@@ -136,14 +136,14 @@ Host timings below reflect **x86_64 host + 256-bit MPACT software simulation spe
 
 | Repository | M1-Sim locked commit (`main`) | Scope & verification status |
 |---|---|---|
-| [CoreIntNPU](https://github.com/CoreIntuition/CoreIntNPU/blob/473701ba8e0e71526ffcdf84e1aecc19d0b9e4ab/README.md) | `473701ba` | 256/512-PE Zvt v0.5 RTL, LSU forwarding, DMA/AXI, 30/30 array + 38/38 full-core |
-| [CoreIntNPU-Compiler](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/d9e7b8f863bf033f62aa015b622a7a64abea6bd2/README.md) | `d9e7b8f` | 1,024/1,024 GEMM, 20/20 activations, 4 KiB stack DTCM promotion, YOLOv8n LUT/transposed rolling, 30/30 transform tests |
+| [CoreIntNPU](https://github.com/CoreIntuition/CoreIntNPU/blob/473701ba8e0e71526ffcdf84e1aecc19d0b9e4ab/README.md) | `473701ba` | 256/512-PE Zvt v0.5 RTL, LSU forwarding, DMA/AXI, 30 isolated checks per array and 19 RTL tests each for 256 and 512 PE |
+| [CoreIntNPU-Compiler](https://github.com/CoreIntuition/CoreIntNPU-Compiler/blob/d9e7b8f863bf033f62aa015b622a7a64abea6bd2/README.md) | `d9e7b8f` | 1,024/1,024 GEMM, 20 activation records, 4 KiB stack DTCM promotion, YOLOv8n LUT/transposed rolling, 30/30 transform tests |
 | [CoreIntNPU-MPACT](https://github.com/CoreIntuition/CoreIntNPU-MPACT/blob/ab9ee9a1f2695f6267e4ebd22a1c65942bf390fb/README.md) | `ab9ee9a` | VLEN=128/256 Zvt v0.5 functional simulation & co-simulation |
 
 After configuring the `dev` build in the compiler repository root, run the following CTest filters to inspect transforms, activations, and examples (replace `-N` with `--output-on-failure --no-tests=error` to execute):
 
 ```bash
-ctest --preset dev -N -R '^tests/transforms/(approximate_math|raise_apply_scale|matrix_codegen)'
+ctest --preset dev -N -R '^tests/transforms/(approximate_math|raise_apply_scale|matrix_codegen|promote_stack_to_dtcm|zvt_pe256)'
 ctest --preset dev -N -R '^tests/models/(linalg|stablehlo)/(matmul_bias_relu_trunc_i8|logistic_.*bf16|softmax_bf16|tanh_.*bf16|erf_bf16|clamp_.*bf16)'
 ctest --preset dev -N -R '^tests/models/linalg/exp_bf16_'
 ctest --preset dev -N -R '^tests/models/stablehlo/exponential_rank[0-9]+_bf16_'

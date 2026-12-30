@@ -14,7 +14,7 @@ M1-Sim 阶段性评审已锁定 **256 PE** 为单核产品主线，**单口 512 
 
 | 状态 | v0.3.0-m1-sim 适用范围 |
 |---|---|
-| **M1-Sim 已签核** | [256 PE 单核主线](product/coreintnpu_evaluation.md#eval-j2-comparison)：RTL 38/38 整核、64³ 预排 A >80% 持续利用率、[20/20 激活](product/coreintnpu_evaluation.md#eval-activation)及三款真实 INT8 模型 100% 精确对齐 |
+| **M1-Sim 评审** | [256 PE 单核](product/coreintnpu_evaluation.md#eval-j2-comparison)通过 19 项 RTL 与 19 项 MPACT 测试。64³ 预排 A 的 K 循环利用率超过 80%。详见[激活容差](product/coreintnpu_evaluation.md#eval-activation)与[模型逐元素对照](product/coreintnpu_evaluation.md#eval-models)。 |
 | **暂缓（单口）** | [512 PE 单口配置](product/coreintnpu_evaluation.md#eval-j2-comparison)：单口 32 B/拍下仅提速 1.003×–1.005×，留作 M2 64 B/拍架构候选 |
 | **受阻（待 12 nm）** | [12 nm 物理签核（P1/P2）](product/coreintnpu_evaluation.md#eval-process)：缺商业 PDK / SRAM 宏，800 MHz 与 1 GHz 实测时序、面积、功耗均待补齐 |
 
